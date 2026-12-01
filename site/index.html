@@ -131,6 +131,11 @@ table.fill td.sum .pill{font-size:.72em;padding:.15em .5em}
 .person{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:.5em .7em;min-width:0;display:flex;flex-direction:column;gap:.3em}
 .person h3{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0;font-family:var(--head);font-weight:800;letter-spacing:-.02em;font-size:1em}
 .person h3 span{white-space:nowrap}
+.person h3 .who{display:flex;align-items:center;gap:.5em}
+.av{flex:none;width:2.1em;height:2.1em;border-radius:50%;object-fit:cover;border:2px solid var(--gold);background:var(--line)}
+.cl .top .nm{display:flex;align-items:center;gap:.45em;min-width:0}
+.cl .top .av{width:1.9em;height:1.9em}
+.vtvp .cl .top .av{width:2.2em;height:2.2em}
 .person h3 small{display:block;font-family:var(--sans);font-weight:500;color:var(--gold-ink);font-size:.68em;letter-spacing:.16em;text-transform:uppercase}
 .pm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1em .5em;font-size:.8em;font-variant-numeric:tabular-nums;align-items:center}
 .pm .n{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -201,10 +206,11 @@ table.fill td.sum .pill{font-size:.72em;padding:.15em .5em}
 .vtvp .closers{gap:.9em}
 .vtvp .cl{gap:.3em}
 .vtvp .cl .top{font-size:.95em}
-.vtvp .cl .v{font-size:1.75em}
+.vtvp .cl .v{font-size:1.55em}
 .vtvp .cl .v small{display:block;font-size:.42em;margin-top:.15em}
-.vtvp .cl .s{font-size:.76em;white-space:normal}
-.vtvp .cl .f{font-size:.74em;white-space:normal}
+.vtvp .cl .s{font-size:.72em}
+.vtvp .cl .f{font-size:.7em}
+.vtvp{overflow:hidden}
 .vtvp .cl .share{height:.4em}
 .vtvp-h{font-size:.68em;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--gold-ink);margin-bottom:.15em}
 .vtvp-h small{letter-spacing:0;text-transform:none;font-weight:500;color:var(--muted);margin-left:.4em}
@@ -321,7 +327,7 @@ table.fill td.sum .pill{font-size:.72em;padding:.15em .5em}
       <div id="chart"><div class="tip" id="tip" hidden></div></div>
     </section>
     <section class="panel">
-      <h2>Tráfego · Exp. Carbone <small id="trafNote"></small></h2>
+      <h2>Tráfego pago <small id="trafNote"></small></h2>
       <div class="body tf" id="traf"></div>
       <div class="tf-foot" id="trafFoot"></div>
     </section>
@@ -516,8 +522,9 @@ function buildModel(XLSX, wb, todayKey, startKey, endKey) {
     ], vtv: stage("VTV", closerKeys("VTV Outros"), closerKeys("VTV Outros", JT)) }
   ];
 
-  // Tráfego = funil Exp. Carbone (no plano comercial as metas "T" são de tráfego)
-  var fT = funnels[0], tLeads = fT.stages[0], tVendas = fT.stages[3], tVtv = fT.vtv;
+  // Tráfego pago: só leads e vendas com anúncio pago (UTM paga ou Tipo_lead = Ads), colunas "Tráfego pago|..." do robô.
+  // Metas: as do plano para tráfego (chaves "T", as mesmas do funil Exp. Carbone).
+  var fT = funnels[0], tLeads = { real: real("Tráfego pago|Leads"), meta: fT.stages[0].meta }, tVendas = { real: real("Tráfego pago|Vendas"), meta: fT.stages[3].meta }, tVtv = { real: real("Tráfego pago|VTV"), meta: fT.vtv.meta };
   var trafego = {
     leads: { real: tLeads.real, meta: tLeads.meta, metaPer: sumKeys(metaP, ["Weslley | Experiência Carbone|Leads", "Matheus | Experiência Carbone|Leads"]) },
     vendas: { real: tVendas.real, meta: tVendas.meta },
@@ -695,6 +702,9 @@ function pill(ratio, M){
   if (c === "none") return '<span class="pill none">sem meta</span>';
   return '<span class="pill ' + c + '">' + (c === "good" ? "No ritmo" : c === "warn" ? "Atenção" : "Abaixo") + " · " + pct(ratio) + "</span>";
 }
+// Fotos do time (pasta fotos/). Sem foto, não mostra nada.
+var FOTOS = { "Weslley": "fotos/weslley.jpg", "Matheus": "fotos/matheus.jpg", "Josué": "fotos/josue.jpg", "Thaiana": "fotos/thaiana.jpg" };
+function avatar(name){ return FOTOS[name] ? '<img class="av" src="' + FOTOS[name] + '" alt="" loading="lazy">' : ""; }
 function showState(html){ $("state").innerHTML = html; $("state").hidden = false; $("kpis").hidden = true; $("board").hidden = true; }
 
 // Cartão "Qualidade do CRM": total de pendências de preenchimento; a lista completa fica no título (passar o mouse)
@@ -733,7 +743,7 @@ function render(M){
     var tipos = c.porTipo.filter(function(t){ return t.vtv > 0; }).map(function(t){ return t.tipo + " " + brlShort(t.vtv); }).join(" · ");
     var det = n0(c.vendas) + (c.vendas === 1 ? " venda" : " vendas") + (c.vendas ? " · ticket " + brlShort(ticket) : "") + (totalCl ? " · " + pct(share) + " do total" : "");
     return '<div class="cl" title="' + esc(c.name + ": " + brl(c.vtv) + (tipos ? " (" + tipos + ")" : "") + (c.vtvMeta ? ", meta até hoje " + brl(c.vtvMeta) : "")) + '">' +
-      '<div class="top"><b>' + esc(c.name) + "</b>" + (c.semMeta ? '<span class="pill none">sem meta</span>' : pill(r, M).replace(/No ritmo · |Atenção · |Abaixo · /, "")) + "</div>" +
+      '<div class="top"><span class="nm">' + avatar(c.name) + "<b>" + esc(c.name) + "</b></span>" + (c.semMeta ? '<span class="pill none">sem meta</span>' : pill(r, M).replace(/No ritmo · |Atenção · |Abaixo · /, "")) + "</div>" +
       '<div class="v">' + brlShort(c.vtv) + (c.vtvMeta ? " <small>meta " + brlShort(c.vtvMeta) + "</small>" : "") + "</div>" +
       '<div class="s">' + det + "</div>" +
       '<div class="f">' + (funisTxt(c.porTipo) || "&nbsp;") + "</div>" +
@@ -748,7 +758,7 @@ function render(M){
     $("sdrs").innerHTML = M.sdrs.length ? M.sdrs.map(function(c){
       var share = totalS ? c.vtv / totalS : 0, ticket = c.vendas ? c.vtv / c.vendas : 0, tipos = funisTxt(c.porTipo);
       return '<div class="cl" title="' + esc(c.name + ": " + brl(c.vtv) + " em " + c.vendas + (c.vendas === 1 ? " venda" : " vendas") + (tipos ? " (" + tipos + ")" : "")) + '">' +
-        '<div class="top"><b>' + esc(c.name) + "</b>" + (c.name === "Outros" ? '<span class="pill none">SDR vazio</span>' : "") + "</div>" +
+        '<div class="top"><span class="nm">' + avatar(c.name) + "<b>" + esc(c.name) + "</b></span>" + (c.name === "Outros" ? '<span class="pill none">SDR vazio</span>' : "") + "</div>" +
         '<div class="v">' + brlShort(c.vtv) + "</div>" +
         '<div class="s">' + n0(c.vendas) + (c.vendas === 1 ? " venda" : " vendas") + (c.vendas ? " · ticket " + brlShort(ticket) : "") + (totalS ? " · " + pct(share) + " do total" : "") + "</div>" +
         '<div class="f">' + (tipos || "&nbsp;") + "</div>" +
@@ -779,7 +789,7 @@ function render(M){
       curto(pill(ratioOf(T.leads.real, T.leads.meta), M)),
       T.leads.meta ? "meta até hoje " + n0(T.leads.meta) + " · período " + n0(T.leads.metaPer) : "sem meta",
       "CPL " + (cpl === null ? "–" : brl(cpl)), barra(T.leads.real, T.leads.meta)) +
-    tile("VTV do tráfego", brlShort(T.vtv.real),
+    tile("VTV pago", brlShort(T.vtv.real),
       curto(pill(ratioOf(T.vtv.real, T.vtv.meta), M)),
       T.vtv.meta ? "meta até hoje " + brlShort(T.vtv.meta) : "sem meta",
       n0(T.vendas.real) + (T.vendas.real === 1 ? " venda" : " vendas") + " de " + n0(T.vendas.meta) + " previstas" + (tkt ? " · ticket " + brlShort(tkt) : ""), barra(T.vtv.real, T.vtv.meta)) +
@@ -793,7 +803,7 @@ function render(M){
       "VTV ÷ verba de tráfego");
   $("trafFoot").innerHTML = "<span>Verba <b>" + brlShort(T.verba.real) + "</b> de " + brlShort(T.verba.meta) + " previstos</span>" +
     "<span>Custo por venda <b>" + (cpv === null ? "–" : brlShort(cpv)) + "</b></span>" +
-    "<span>Leads = porta Exp. Carbone ou UTM de anúncio no CRM</span>";
+    "<span>Só anúncio pago: UTM paga ou Tipo_lead = Ads (link da bio fica de fora)</span>";
 
   // Fechamentos
   var FC = M.fechamentos;
@@ -867,7 +877,7 @@ function render(M){
       var r = l.meta ? l.real / l.meta : null, c = cls(r, M);
       return '<span class="n">' + l.label.replace(" Exp. Carbone", "").replace("Reuniões realizadas", "Reuniões") + '</span><span class="q"><b>' + (l.money ? brlShort(l.real) : n0(l.real)) + "</b> / " + (l.money ? brlShort(l.meta) : n0(l.meta)) + '</span><span class="bar"><span class="r ' + c + '" style="width:' + Math.min(100, (r || 0) * 100) + '%"></span></span>';
     }).join("");
-    return '<article class="person"><h3><span>' + esc(p.name) + "<small>" + esc(g ? g.person.role : "") + "</small></span>" + (g && g.missing ? '<span class="pill crit">' + g.missing + (g.missing > 1 ? " faltas" : " falta") + "</span>" : "") + '</h3><div class="pm">' + rows + "</div>" +
+    return '<article class="person"><h3><span class="who">' + avatar(p.name) + "<span>" + esc(p.name) + "<small>" + esc(g ? g.person.role : "") + "</small></span></span>" + (g && g.missing ? '<span class="pill crit">' + g.missing + (g.missing > 1 ? " faltas" : " falta") + "</span>" : "") + '</h3><div class="pm">' + rows + "</div>" +
       "</article>";
   }).join("");
 
