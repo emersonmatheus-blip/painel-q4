@@ -114,15 +114,15 @@ function buildModel(XLSX, wb, todayKey, startKey, endKey) {
       stage("Vendas", closerKeys("Vendas Exp. Carbone"), closerKeys("Vendas Exp. Carbone", JT))
     ], vtv: stage("VTV", closerKeys("VTV Exp. Carbone"), closerKeys("VTV Exp. Carbone", JT)) },
     { name: "Experiência Conselho", stages: [
-      stage("Indicações", ["Matheus | Experiência Conselho|Indicações"]),
-      stage("Agendamentos", ["Matheus | Experiência Conselho|Agendamentos"]),
-      stage("Realizadas", ["Matheus | Experiência Conselho|Realizadas"]),
+      stage("Indicações", ["Matheus | Experiência Conselho|Indicações", "Weslley | Experiência Conselho|Indicações"], ["Matheus | Experiência Conselho|Indicações"]),
+      stage("Agendamentos", ["Matheus | Experiência Conselho|Agendamentos", "Weslley | Experiência Conselho|Agendamentos"], ["Matheus | Experiência Conselho|Agendamentos"]),
+      stage("Realizadas", ["Matheus | Experiência Conselho|Realizadas", "Weslley | Experiência Conselho|Realizadas"], ["Matheus | Experiência Conselho|Realizadas"]),
       stage("Vendas", closerKeys("Vendas Exp. Conselho"), closerKeys("Vendas Exp. Conselho", JT))
     ], vtv: stage("VTV", closerKeys("VTV Exp. Conselho"), closerKeys("VTV Exp. Conselho", JT)) },
     { name: "Convidados LIGA", stages: [
-      stage("Convites", ["Weslley | Convidados LIGA|Convites"]),
-      stage("Confirmados", ["Weslley | Convidados LIGA|Confirmados"]),
-      stage("Presentes", ["Weslley | Convidados LIGA|Presentes"]),
+      stage("Convites", ["Matheus | Convidados LIGA|Convites", "Weslley | Convidados LIGA|Convites"], ["Weslley | Convidados LIGA|Convites"]),
+      stage("Confirmados", ["Matheus | Convidados LIGA|Confirmados", "Weslley | Convidados LIGA|Confirmados"], ["Weslley | Convidados LIGA|Confirmados"]),
+      stage("Presentes", ["Matheus | Convidados LIGA|Presentes", "Weslley | Convidados LIGA|Presentes"], ["Weslley | Convidados LIGA|Presentes"]),
       stage("Vendas", closerKeys("Vendas Convidados LIGA"), closerKeys("Vendas Convidados LIGA", JT))
     ], vtv: stage("VTV", closerKeys("VTV Convidados LIGA"), closerKeys("VTV Convidados LIGA", JT)) }
   ];

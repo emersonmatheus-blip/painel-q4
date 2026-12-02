@@ -8,7 +8,9 @@ const API = "https://api.grupoquatro5.com";
 const PUBLIC = API + "/public/v1";
 const INTERNAL = API + "/api/v1";
 const CACHE_FILE = path.join(__dirname, "..", ".cache", "q5-deals.json");
-const DEAL_MAX_AGE_MS = 6 * 3600 * 1000; // relê o negócio mesmo sem mudança na conversa a cada 6 h
+// Editar um campo do negócio (Tipo_lead, porta, closer, valor) não muda a conversa. Por isso o robô relê todos os
+// negócios a cada rodada: a cópia guardada só vale por 5 min (o limite do CRM é 1.000 leituras por minuto).
+const DEAL_MAX_AGE_MS = Number(process.env.Q5_DEAL_MAX_AGE_MIN || 5) * 60 * 1000;
 
 class Q5Error extends Error {
   constructor(code, message) { super(message); this.code = code; }

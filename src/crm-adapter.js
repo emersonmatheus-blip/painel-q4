@@ -39,16 +39,22 @@ function fieldDate(v) {
 }
 function brl(v) { return "R$ " + Math.round(v).toLocaleString("pt-BR"); }
 
-// Chaves do funil por porta e etapa. Exp. Conselho só existe no grupo do Matheus; LIGA só no do Weslley.
+// Chaves do funil por porta e etapa. Dono padrão: Exp. Conselho → Matheus, LIGA → Weslley, Outros → sem SDR.
+// "sdr" sobrescreve o dono padrão (regra do Emerson, 02/12/2026: quem chegou em Experiência agendada
+// ou depois fica com o SDR do campo SDR do negócio, se for Matheus ou Weslley).
+const ETAPAS_PORTA = {
+  "Experiência Carbone": { lead: "Leads", agend: "Agendamentos", real: "Realizadas" },
+  "Experiência Conselho": { lead: "Indicações", agend: "Agendamentos", real: "Realizadas" },
+  "Convidados LIGA": { lead: "Convites", agend: "Confirmados", real: "Presentes" },
+  "Outros": { lead: "Leads", agend: "Agendamentos", real: "Realizadas" }
+};
 function funilKey(porta, sdr, etapa) {
-  if (porta === "Experiência Carbone") {
-    if (!sdr) return null;
-    return `${sdr} | Experiência Carbone|${{ lead: "Leads", agend: "Agendamentos", real: "Realizadas" }[etapa]}`;
-  }
-  if (porta === "Experiência Conselho") return `Matheus | Experiência Conselho|${{ lead: "Indicações", agend: "Agendamentos", real: "Realizadas" }[etapa]}`;
-  if (porta === "Convidados LIGA") return `Weslley | Convidados LIGA|${{ lead: "Convites", agend: "Confirmados", real: "Presentes" }[etapa]}`;
-  if (porta === "Outros") return `Funil Outros|${{ lead: "Leads", agend: "Agendamentos", real: "Realizadas" }[etapa]}`; // sem meta, sem SDR
-  return null;
+  const nomes = ETAPAS_PORTA[porta];
+  if (!nomes) return null;
+  if (porta === "Experiência Carbone") return sdr ? `${sdr} | Experiência Carbone|${nomes[etapa]}` : null;
+  if (porta === "Experiência Conselho") return `${sdr || "Matheus"} | Experiência Conselho|${nomes[etapa]}`;
+  if (porta === "Convidados LIGA") return `${sdr || "Weslley"} | Convidados LIGA|${nomes[etapa]}`;
+  return sdr ? `${sdr} | Funil Outros|${nomes[etapa]}` : `Funil Outros|${nomes[etapa]}`; // sem meta
 }
 
 /**
@@ -83,6 +89,12 @@ function crmToDaily({ convs, deals, users, statuses, histories, calls }) {
   const chatInterno = (r) => /chat interno/i.test(nomeEtapa[r.c.status] || r.c.status || "");
   const viaUtm = (r) => !fv(r)["porta-de-entrada"] && ehAds(r) && !chatInterno(r);
   const portaDe = (r) => fv(r)["porta-de-entrada"] || (viaUtm(r) ? "Experiência Carbone" : null);
+  // Tráfego pago (quadro de Tráfego, decisão do Emerson, 26/11/2026): UTM de anúncio ou Tipo_lead = Ads,
+  // menos o orgânico (link da bio / social). Independe da porta.
+  const organico = (r) => /^(bio|social)$/i.test(String(fv(r)["utm-medium"] || "").trim()) || /link_in_bio/i.test(fv(r)["utm-content"] || "");
+  const ehPago = (r) => ehAds(r) && !organico(r);
+  // Venda de tráfego: só o campo Tipo_lead = Ads (decisão do Emerson, 26/11/2026)
+  const vendaPaga = (r) => fv(r)["tipo-lead"] === "Ads";
   const contato = (r) => (r.c.contact && (r.c.contact.phoneE164 || r.c.contact.id)) || r.d.contact_id;
 
   // Quando o negócio chegou pela primeira vez a uma etapa de ordem >= a da etapa alvo.
@@ -115,19 +127,25 @@ function crmToDaily({ convs, deals, users, statuses, histories, calls }) {
 
   let semSdr = 0;
   const outrosPorta = [];
+  for (const r of validos.filter(ehPago)) add("Tráfego pago|Leads", dayKey(r.d.opened_at), 1, r, `negócio criado em ${r.d.opened_at}`, "Lead de anúncio pago (UTM paga ou Tipo_lead = Ads)");
   for (const r of validos) {
     const porta = portaDe(r), sdr = sdrOf(r);
     if (!PORTA_VENDA[porta]) { outrosPorta.push(r); continue; }
     if (porta === "Experiência Carbone" && !sdr) { if (dayKey(r.d.opened_at) >= INICIO_Q4) semSdr++; continue; }
 
-    add(funilKey(porta, sdr, "lead"), dayKey(r.d.opened_at), 1, r, `negócio criado em ${r.d.opened_at}`, viaUtm(r) ? "Lead: sem porta, com UTM de anúncio → Exp. Carbone (última entrada do contato)" : "Lead: negócio com Porta de entrada (última entrada do contato)");
-
     // Agendamento: chegou em Experiência agendada ou em qualquer etapa depois dela, inclusive quem foi direto
     // para Reunião agendada para Closer. Não exige Data da reunião (decisão do Emerson, 18/11/2026).
     const a = chegouEm(r, REGRAS.etapaAgendamento, ["data-da-reuniao", "data-da-reuniao-reagendada", "data-da-experiencia", "data-da-experiencia-reagendada"]);
-    if (a) add(funilKey(porta, sdr, "agend"), a.dia, 1, r, a.origem, "Agendamento: chegou em Experiência agendada ou Reunião agendada para Closer (ou etapa posterior)");
     const e = chegouEm(r, REGRAS.etapaRealizada, ["data-da-experiencia-reagendada", "data-da-experiencia", "data-da-reuniao"]);
-    if (e) add(funilKey(porta, sdr, "real"), e.dia, 1, r, e.origem, "Realizada: chegou em Participou da experiência");
+    // Quem agendou fica com o SDR do campo SDR (Matheus/Weslley), em qualquer porta (decisão do Emerson, 02/12/2026).
+    // O lead, o agendamento e a realizada vão juntos, para a conversão de cada SDR fechar. Sem agendamento: regra antiga.
+    const sdrCampo = SDR[fv(r).sdr] || null;
+    const dono = a && sdrCampo ? sdrCampo : porta === "Experiência Carbone" ? sdr : null;
+    const porSdr = a && sdrCampo ? " → SDR do campo SDR (agendou)" : "";
+
+    add(funilKey(porta, dono, "lead"), dayKey(r.d.opened_at), 1, r, `negócio criado em ${r.d.opened_at}`, (viaUtm(r) ? "Lead: sem porta, com UTM de anúncio → Exp. Carbone (última entrada do contato)" : "Lead: negócio com Porta de entrada (última entrada do contato)") + porSdr);
+    if (a) add(funilKey(porta, dono, "agend"), a.dia, 1, r, a.origem, "Agendamento: chegou em Experiência agendada ou Reunião agendada para Closer (ou etapa posterior)" + porSdr);
+    if (e) add(funilKey(porta, dono, "real"), e.dia, 1, r, e.origem, "Realizada: chegou em Participou da experiência" + porSdr);
     const m = chegouEm(r, REGRAS.etapaReuniaoCloser, ["data-da-reuniao-reagendada", "data-da-reuniao"]);
     if (m) add(`${CLOSER[fv(r).closer] || CLOSER_OUTROS}|Reuniões realizadas`, m.dia, 1, r, m.origem, "Reunião do closer: chegou em Reunião realizada");
   }
@@ -156,13 +174,18 @@ function crmToDaily({ convs, deals, users, statuses, histories, calls }) {
     const origem = `${quando} · etapa "${etapa}" · valor do negócio ${brl(valor)}`;
     add(`${grupo}|Vendas ${tipo}`, dia, 1, r, origem, `Venda: ${etapa}`);
     add(`${grupo}|VTV ${tipo}`, dia, valor, r, origem, "VTV: valor do negócio");
+    if (vendaPaga(r)) { add("Tráfego pago|Vendas", dia, 1, r, origem, "Venda de anúncio pago"); add("Tráfego pago|VTV", dia, valor, r, origem, "VTV de anúncio pago"); }
     if (dia >= INICIO_Q4) vendasLista.push({
       dia, valor, funil: portaDe(r), closer: NOME_CLOSER[fv(r).closer] || "Outros",
       // SDR da venda = campo SDR do negócio (decisão do Emerson, 26/11/2026); vazio vira "Outros"
       sdr: SDR[fv(r).sdr] || (fv(r).sdr ? String(fv(r).sdr).trim().split(" ")[0] : "Outros"),
       nome: fv(r)["nome-do-contratante"] || (r.c.contact && r.c.contact.name) || "",
       empresa: fv(r)["nome-empresa"] || fv(r)["razao-social"] || "", produto: produtoDe(r),
-      meses: Number(fv(r)["prazo-do-contrato-meses"]) || null, etapa
+      meses: Number(fv(r)["prazo-do-contrato-meses"]) || null, etapa,
+      // Origem (para relatórios de tráfego; não vai para a planilha publicada)
+      conversa: r.c.id, entrada: r.d.opened_at || r.c.createdAt || null, viaUtm: viaUtm(r), pago: vendaPaga(r),
+      utm: { source: fv(r)["utm-source"] || "", medium: fv(r)["utm-medium"] || "", campaign: fv(r)["utm-campaign"] || "", content: fv(r)["utm-content"] || "", term: fv(r)["utm-term"] || "" },
+      tipoLead: fv(r)["tipo-lead"] || ""
     });
   }
 
@@ -222,6 +245,7 @@ function applyToWorkbook(XLSX, wb, crm, todayKey) {
   }
   // Funil Outros: cria as colunas mesmo sem evento, para o painel mostrar 0 e não "vazio"
   ["Funil Outros|Leads", "Funil Outros|Agendamentos", "Funil Outros|Realizadas"].forEach((k) => crm.keys.add(k));
+  ["Tráfego pago|Leads", "Tráfego pago|Vendas", "Tráfego pago|VTV"].forEach((k) => crm.keys.add(k));
   for (const key of crm.keys) {
     if (cols[key] !== undefined) continue;
     const i = key.lastIndexOf("|"), grupo = key.slice(0, i), metrica = key.slice(i + 1); // o grupo também tem "|"

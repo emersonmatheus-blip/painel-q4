@@ -502,22 +502,22 @@ function buildModel(XLSX, wb, todayKey, startKey, endKey) {
       stage("Vendas", closerKeys("Vendas Exp. Carbone"), closerKeys("Vendas Exp. Carbone", JT))
     ], vtv: stage("VTV", closerKeys("VTV Exp. Carbone"), closerKeys("VTV Exp. Carbone", JT)) },
     { name: "Experiência Conselho", stages: [
-      stage("Indicações", ["Matheus | Experiência Conselho|Indicações"]),
-      stage("Agendamentos", ["Matheus | Experiência Conselho|Agendamentos"]),
-      stage("Realizadas", ["Matheus | Experiência Conselho|Realizadas"]),
+      stage("Indicações", ["Matheus | Experiência Conselho|Indicações", "Weslley | Experiência Conselho|Indicações"], ["Matheus | Experiência Conselho|Indicações"]),
+      stage("Agendamentos", ["Matheus | Experiência Conselho|Agendamentos", "Weslley | Experiência Conselho|Agendamentos"], ["Matheus | Experiência Conselho|Agendamentos"]),
+      stage("Realizadas", ["Matheus | Experiência Conselho|Realizadas", "Weslley | Experiência Conselho|Realizadas"], ["Matheus | Experiência Conselho|Realizadas"]),
       stage("Vendas", closerKeys("Vendas Exp. Conselho"), closerKeys("Vendas Exp. Conselho", JT))
     ], vtv: stage("VTV", closerKeys("VTV Exp. Conselho"), closerKeys("VTV Exp. Conselho", JT)) },
     { name: "Convidados LIGA", stages: [
-      stage("Convites", ["Weslley | Convidados LIGA|Convites"]),
-      stage("Confirmados", ["Weslley | Convidados LIGA|Confirmados"]),
-      stage("Presentes", ["Weslley | Convidados LIGA|Presentes"]),
+      stage("Convites", ["Matheus | Convidados LIGA|Convites", "Weslley | Convidados LIGA|Convites"], ["Weslley | Convidados LIGA|Convites"]),
+      stage("Confirmados", ["Matheus | Convidados LIGA|Confirmados", "Weslley | Convidados LIGA|Confirmados"], ["Weslley | Convidados LIGA|Confirmados"]),
+      stage("Presentes", ["Matheus | Convidados LIGA|Presentes", "Weslley | Convidados LIGA|Presentes"], ["Weslley | Convidados LIGA|Presentes"]),
       stage("Vendas", closerKeys("Vendas Convidados LIGA"), closerKeys("Vendas Convidados LIGA", JT))
     ], vtv: stage("VTV", closerKeys("VTV Convidados LIGA"), closerKeys("VTV Convidados LIGA", JT)) },
     // Porta de entrada "Outros" no CRM. Sem meta no plano.
     { name: "Outros", stages: [
-      stage("Leads", ["Funil Outros|Leads"]),
-      stage("Agendamentos", ["Funil Outros|Agendamentos"]),
-      stage("Realizadas", ["Funil Outros|Realizadas"]),
+      stage("Leads", ["Funil Outros|Leads", "Matheus | Funil Outros|Leads", "Weslley | Funil Outros|Leads"], ["Funil Outros|Leads"]),
+      stage("Agendamentos", ["Funil Outros|Agendamentos", "Matheus | Funil Outros|Agendamentos", "Weslley | Funil Outros|Agendamentos"], ["Funil Outros|Agendamentos"]),
+      stage("Realizadas", ["Funil Outros|Realizadas", "Matheus | Funil Outros|Realizadas", "Weslley | Funil Outros|Realizadas"], ["Funil Outros|Realizadas"]),
       stage("Vendas", closerKeys("Vendas Outros"), closerKeys("Vendas Outros", JT))
     ], vtv: stage("VTV", closerKeys("VTV Outros"), closerKeys("VTV Outros", JT)) }
   ];
@@ -564,23 +564,21 @@ function buildModel(XLSX, wb, todayKey, startKey, endKey) {
       { label: "VTV", real: grpVTV(g), meta: sumKeys(meta, vtvKeys.map(function (m) { return g + "|" + m; })), money: true }
     ];
   }
+  // SDR: agendamentos e realizadas de todos os funis em que ele é o SDR (regra do Emerson, 02/12/2026)
+  function multi(label, keys) { return { label: label, real: sumKeys(real, keys), meta: sumKeys(meta, keys) }; }
+  function sdrLines(p, extra) {
+    var g = function (f, m) { return p + " | " + f + "|" + m; };
+    return [
+      line("Leads Exp. Carbone", g("Experiência Carbone", "Leads")),
+      multi("Agendamentos", [g("Experiência Carbone", "Agendamentos"), g("Experiência Conselho", "Agendamentos"), g("Convidados LIGA", "Confirmados"), g("Funil Outros", "Agendamentos")]),
+      multi("Realizadas", [g("Experiência Carbone", "Realizadas"), g("Experiência Conselho", "Realizadas"), g("Convidados LIGA", "Presentes"), g("Funil Outros", "Realizadas")]),
+      extra,
+      { label: "Ligações (atendidas / feitas)", ratio: [real(g("Ligações", "Ligações atendidas")), real(g("Ligações", "Ligações realizadas"))] }
+    ];
+  }
   var people = [
-    { name: "Weslley", lines: [
-      line("Leads Exp. Carbone", "Weslley | Experiência Carbone|Leads"),
-      line("Agendamentos Exp. Carbone", "Weslley | Experiência Carbone|Agendamentos"),
-      line("Realizadas Exp. Carbone", "Weslley | Experiência Carbone|Realizadas"),
-      line("Convites LIGA", "Weslley | Convidados LIGA|Convites"),
-      line("Presentes LIGA", "Weslley | Convidados LIGA|Presentes"),
-      { label: "Ligações (atendidas / feitas)", ratio: [real("Weslley | Ligações|Ligações atendidas"), real("Weslley | Ligações|Ligações realizadas")] }
-    ] },
-    { name: "Matheus", lines: [
-      line("Leads Exp. Carbone", "Matheus | Experiência Carbone|Leads"),
-      line("Agendamentos Exp. Carbone", "Matheus | Experiência Carbone|Agendamentos"),
-      line("Realizadas Exp. Carbone", "Matheus | Experiência Carbone|Realizadas"),
-      line("Indicações Conselho", "Matheus | Experiência Conselho|Indicações"),
-      line("Realizadas Conselho", "Matheus | Experiência Conselho|Realizadas"),
-      { label: "Ligações (atendidas / feitas)", ratio: [real("Matheus | Ligações|Ligações atendidas"), real("Matheus | Ligações|Ligações realizadas")] }
-    ] },
+    { name: "Weslley", lines: sdrLines("Weslley", line("Convites LIGA", "Weslley | Convidados LIGA|Convites")) },
+    { name: "Matheus", lines: sdrLines("Matheus", line("Indicações Conselho", "Matheus | Experiência Conselho|Indicações")) },
     { name: "Josué", lines: closerLines("Josué | Closer") },
     { name: "Thaiana", lines: closerLines("Thaiana | Closer") }
   ];
@@ -687,7 +685,7 @@ function buildModel(XLSX, wb, todayKey, startKey, endKey) {
 // Link da planilha em Arquivo > Compartilhar > Publicar na Web > Documento inteiro > Microsoft Excel (.xlsx)
 var SHEET_URL = "dados.xlsx"; // gerado a cada 10 min pelo robô (scripts/gerar-dados.js) com os dados do CRM Q5
 var PREMISSAS = { "Experiência Carbone": [0.27, 0.70, 0.43], "Experiência Conselho": [0.5, 0.6, 0.25], "Convidados LIGA": [0.6, 0.5, 0.2] };
-var PICK = { "Weslley": [1, 2, 4], "Matheus": [1, 3, 4] }; // sem a linha de Leads (pedido do Emerson, 26/11)
+var PICK = { "Weslley": [1, 2, 3], "Matheus": [1, 2, 3] }; // sem a linha de Leads (pedido do Emerson, 26/11); agend./realizadas de todos os funis (02/12)
 var $ = function(id){ return document.getElementById(id); };
 function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
 function brl(v){ return "R$ " + Math.round(v).toLocaleString("pt-BR"); }
