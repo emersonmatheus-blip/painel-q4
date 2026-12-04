@@ -116,12 +116,22 @@ function crmToDaily({ convs, deals, users, statuses, histories, calls }) {
   }
 
   // Duplicados: o mesmo contato pode ter um negócio por WhatsApp de SDR. Fica só a última entrada.
+  const ultimoPorContato = (lista) => {
+    const ultimo = new Map();
+    for (const r of lista) {
+      const k = contato(r), prev = ultimo.get(k);
+      if (!prev || (r.d.opened_at || "") > (prev.d.opened_at || "")) ultimo.set(k, r);
+    }
+    return ultimo;
+  };
   const comPorta = rows.filter((r) => portaDe(r));
-  const ultimo = new Map();
-  for (const r of comPorta) {
-    const k = contato(r), prev = ultimo.get(k);
-    if (!prev || (r.d.opened_at || "") > (prev.d.opened_at || "")) ultimo.set(k, r);
-  }
+  const ultimo = ultimoPorContato(comPorta);
+  // Sem porta e sem anúncio, mas com SDR (Matheus/Weslley) no campo SDR e que chegou em Experiência agendada
+  // ou depois: entra no funil "Outros" para esse SDR (decisão do Emerson, 04/12/2026). Só no funil (lead,
+  // agendamento, realizada); vendas continuam exigindo porta. Se o contato já tem um negócio com porta, vale aquele.
+  const semPortaSdr = new Set();
+  const candidatos = rows.filter((r) => !portaDe(r) && SDR[fv(r).sdr] && !chatInterno(r) && !ultimo.has(contato(r)) && chegouEm(r, REGRAS.etapaAgendamento, ["data-da-reuniao", "data-da-reuniao-reagendada", "data-da-experiencia", "data-da-experiencia-reagendada"]));
+  for (const [k, r] of ultimoPorContato(candidatos)) { ultimo.set(k, r); semPortaSdr.add(r); }
   const validos = [...ultimo.values()];
   const duplicados = comPorta.filter((r) => !validos.includes(r));
 
@@ -129,7 +139,7 @@ function crmToDaily({ convs, deals, users, statuses, histories, calls }) {
   const outrosPorta = [];
   for (const r of validos.filter(ehPago)) add("Tráfego pago|Leads", dayKey(r.d.opened_at), 1, r, `negócio criado em ${r.d.opened_at}`, "Lead de anúncio pago (UTM paga ou Tipo_lead = Ads)");
   for (const r of validos) {
-    const porta = portaDe(r), sdr = sdrOf(r);
+    const porta = semPortaSdr.has(r) ? "Outros" : portaDe(r), sdr = sdrOf(r);
     if (!PORTA_VENDA[porta]) { outrosPorta.push(r); continue; }
     if (porta === "Experiência Carbone" && !sdr) { if (dayKey(r.d.opened_at) >= INICIO_Q4) semSdr++; continue; }
 
@@ -141,7 +151,7 @@ function crmToDaily({ convs, deals, users, statuses, histories, calls }) {
     // O lead, o agendamento e a realizada vão juntos, para a conversão de cada SDR fechar. Sem agendamento: regra antiga.
     const sdrCampo = SDR[fv(r).sdr] || null;
     const dono = a && sdrCampo ? sdrCampo : porta === "Experiência Carbone" ? sdr : null;
-    const porSdr = a && sdrCampo ? " → SDR do campo SDR (agendou)" : "";
+    const porSdr = semPortaSdr.has(r) ? " → sem porta, com SDR e agendado: funil Outros do SDR" : a && sdrCampo ? " → SDR do campo SDR (agendou)" : "";
 
     add(funilKey(porta, dono, "lead"), dayKey(r.d.opened_at), 1, r, `negócio criado em ${r.d.opened_at}`, (viaUtm(r) ? "Lead: sem porta, com UTM de anúncio → Exp. Carbone (última entrada do contato)" : "Lead: negócio com Porta de entrada (última entrada do contato)") + porSdr);
     if (a) add(funilKey(porta, dono, "agend"), a.dia, 1, r, a.origem, "Agendamento: chegou em Experiência agendada ou Reunião agendada para Closer (ou etapa posterior)" + porSdr);
@@ -223,7 +233,7 @@ function crmToDaily({ convs, deals, users, statuses, histories, calls }) {
   return {
     daily, keys, avisos, auditoria, vendasLista, qualidade,
     resumo: {
-      conversas: convs.length, negocios: rows.length, comPorta: comPorta.length, viaUtm: validos.filter(viaUtm).length, duplicadosDescartados: duplicados.length,
+      conversas: convs.length, negocios: rows.length, comPorta: comPorta.length, viaUtm: validos.filter(viaUtm).length, duplicadosDescartados: duplicados.length, semPortaComSdr: semPortaSdr.size,
       portaOutros: outrosPorta.length, semSdr, assinadoAntigo: antigos.length, comHistorico: rows.filter((r) => r.h.length).length
     }
   };

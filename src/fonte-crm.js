@@ -72,8 +72,8 @@ async function preencherComCrm(XLSX, wb, { hoje = hojeFortaleza(), force = false
   if (q5.hasLogin) {
     try {
       statuses = await q5.chatStatuses();
-      // Histórico só dos negócios que entram na conta (com porta de entrada ou ganhos)
-      const relevantes = convs.filter((c) => deals[c.id] && ((deals[c.id].field_values || {})["porta-de-entrada"] || deals[c.id].status === "won" || ehAdsDeal(deals[c.id])));
+      // Histórico só dos negócios que entram na conta (com porta, ganhos, de anúncio ou com SDR preenchido)
+      const relevantes = convs.filter((c) => deals[c.id] && ((deals[c.id].field_values || {})["porta-de-entrada"] || deals[c.id].status === "won" || ehAdsDeal(deals[c.id]) || (deals[c.id].field_values || {}).sdr));
       histories = await q5.stageHistories(relevantes);
     } catch (e) { M_avisos.push({ level: "warning", text: `Histórico de etapas não lido (${e.message}); usando etapa atual e campos de data.` }); }
     try { calls = await lerLigacoes(q5, users, "2026-09-29", hoje); }

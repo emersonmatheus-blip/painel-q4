@@ -137,6 +137,11 @@ table.fill td.sum .pill{font-size:.72em;padding:.15em .5em}
 .cl .top .av{width:1.9em;height:1.9em}
 .vtvp .cl .top .av{width:2.2em;height:2.2em}
 .person h3 small{display:block;font-family:var(--sans);font-weight:500;color:var(--gold-ink);font-size:.68em;letter-spacing:.16em;text-transform:uppercase}
+.bonus{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:.4em;padding:.25em .5em;border-radius:7px;background:var(--gold-grad);color:#2b2414;font-size:.74em;min-width:0;line-height:1.15}
+.bonus span{font-weight:700;min-width:0;overflow:hidden}
+.bonus span,.bonus small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.bonus small{display:block;font-weight:500;opacity:.8}
+.bonus b{font-family:var(--head);font-weight:800;font-size:1.3em;white-space:nowrap;flex-shrink:0}
 .pm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1em .5em;font-size:.8em;font-variant-numeric:tabular-nums;align-items:center}
 .pm .n{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pm .q{text-align:right;white-space:nowrap}
@@ -582,6 +587,15 @@ function buildModel(XLSX, wb, todayKey, startKey, endKey) {
     { name: "Josué", lines: closerLines("Josué | Closer") },
     { name: "Thaiana", lines: closerLines("Thaiana | Closer") }
   ];
+  // Campanha de comissão extra (Emerson, 03/12/2026): de 03/12/2026 a 14/01/2027, cada venda fechada paga
+  // R$ 50 ao closer e R$ 25 ao SDR (campo SDR). Usa a lista de vendas do CRM, independe do período escolhido.
+  var CAMPANHA = { ini: "2026-12-03", fim: "2027-01-14", closer: 50, sdr: 25 };
+  people.forEach(function (p) {
+    if (todayKey < CAMPANHA.ini || !fech.length) return;
+    var ehSdr = p.name === "Weslley" || p.name === "Matheus", porVenda = ehSdr ? CAMPANHA.sdr : CAMPANHA.closer;
+    var n = fech.filter(function (f) { return f.key >= CAMPANHA.ini && f.key <= CAMPANHA.fim && (ehSdr ? f.sdr : f.closer) === p.name; }).length;
+    p.bonus = { n: n, valor: n * porVenda, porVenda: porVenda, encerrada: todayKey > CAMPANHA.fim };
+  });
 
   // VTV por closer (inclui Outros, que não tem meta)
   var closers = [["Josué", "Josué | Closer"], ["Thaiana", "Thaiana | Closer"], ["Outros", "Outros | Closer (Emerson e SDRs)"]].map(function (p) {
@@ -876,6 +890,7 @@ function render(M){
       return '<span class="n">' + l.label.replace(" Exp. Carbone", "").replace("Reuniões realizadas", "Reuniões") + '</span><span class="q"><b>' + (l.money ? brlShort(l.real) : n0(l.real)) + "</b> / " + (l.money ? brlShort(l.meta) : n0(l.meta)) + '</span><span class="bar"><span class="r ' + c + '" style="width:' + Math.min(100, (r || 0) * 100) + '%"></span></span>';
     }).join("");
     return '<article class="person"><h3><span class="who">' + avatar(p.name) + "<span>" + esc(p.name) + "<small>" + esc(g ? g.person.role : "") + "</small></span></span>" + (g && g.missing ? '<span class="pill crit">' + g.missing + (g.missing > 1 ? " faltas" : " falta") + "</span>" : "") + '</h3><div class="pm">' + rows + "</div>" +
+      (p.bonus ? '<div class="bonus" title="Campanha de 03/12/2026 a 14/01/2027: R$ 50 por venda ao closer e R$ 25 ao SDR"><span>Campanha' + (p.bonus.encerrada ? " (encerrada)" : " até 14/01") + "<small>" + p.bonus.n + (p.bonus.n === 1 ? " venda" : " vendas") + " × R$ " + p.bonus.porVenda + "</small></span><b>" + brl(p.bonus.valor) + "</b></div>" : "") +
       "</article>";
   }).join("");
 
