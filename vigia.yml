@@ -1,0 +1,48 @@
+# Vigia do CRM
+# Uma vez por dia lê o CRM Q5, avalia o time comercial e manda o resumo por e-mail ao Emerson.
+# Quem dispara é o relógio do Apps Script (função vigia, seg a sáb às 7h de Fortaleza),
+# porque o agendamento do próprio GitHub atrasa ou pula rodadas.
+# Também dá para rodar na hora: aba Actions > Vigia do CRM > Run workflow.
+# Repositório público: o registro mostra só contagens; nomes e detalhes vão apenas no e-mail.
+name: Vigia do CRM
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vigia-crm
+  cancel-in-progress: false
+
+jobs:
+  vigia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: America/Fortaleza
+      Q5_API_KEY: ${{ secrets.Q5_API_KEY }}
+      Q5_EMAIL: ${{ secrets.Q5_EMAIL }}
+      Q5_PASSWORD: ${{ secrets.Q5_PASSWORD }}
+      VIGIA_URL: ${{ secrets.VIGIA_URL }}
+      VIGIA_TOKEN: ${{ secrets.VIGIA_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # Mesmo cache do robô do painel: negócios e histórico já lidos não são buscados de novo
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: q5-cache-${{ github.run_id }}
+          restore-keys: q5-cache-
+
+      - name: Avaliar o time e enviar o e-mail
+        run: node scripts/vigia.js
