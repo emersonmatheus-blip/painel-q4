@@ -20,6 +20,10 @@ const REGRAS = {
 const SDR = { "Weslley Nascimento": "Weslley", "Matheus Araujo": "Matheus" };
 const CLOSER = { "Josue Oliveira": "Josué | Closer", "Thaiana Dias": "Thaiana | Closer" };
 const CLOSER_OUTROS = "Outros | Closer (Emerson e SDRs)";
+// Vendas que não contam (decisão do Emerson). Chave = id da conversa no Q5.
+const VENDAS_IGNORADAS = {
+  "af772e1c-1aa4-4c67-91bc-09e966d8be11": "Vanessa · Veja Contabilidade: card antigo movido em 17/12/2026, duplicata da venda de 27/11 (Vanessa Coutinho, Veja)"
+};
 const PORTA_VENDA = { "Experiência Carbone": "Exp. Carbone", "Experiência Conselho": "Exp. Conselho", "Convidados LIGA": "Convidados LIGA", "Outros": "Outros" };
 
 function dayKey(iso) {
@@ -174,7 +178,7 @@ function crmToDaily({ convs, deals, users, statuses, histories, calls }) {
   let semCloser = 0;
   const NOME_CLOSER = { "Josue Oliveira": "Josué", "Thaiana Dias": "Thaiana" };
   const produtoDe = (r) => fv(r).produto || ((r.d.products || []).map((p) => p.name || p.product_name || (p.product && p.product.name)).filter(Boolean)[0]) || "";
-  for (const r of rows.filter((x) => x.d.status === "won" || REGRAS.etapasVenda.includes(x.c.status))) {
+  for (const r of rows.filter((x) => (x.d.status === "won" || REGRAS.etapasVenda.includes(x.c.status)) && !VENDAS_IGNORADAS[x.c.id])) {
     const tipo = PORTA_VENDA[portaDe(r)];
     const valor = (r.d.value_cents || 0) / 100, { dia, origem: quando } = dataVenda(r);
     if (!tipo) { if (dia >= INICIO_Q4) vendasSemPorta.push({ valor, dia }); continue; }
